@@ -17,8 +17,8 @@ fresh server instance, so nothing is kept between calls.
 | `garmin_sleep` | Per night: duration, score, bedtime, wake, stages, overnight HR, stress, respiration, SpO2, sleep need | 7 nights |
 | `garmin_hrv` | Per night: last-night average, 5-min high, weekly average, normal range, status | 14 nights |
 | `garmin_daily` | Per day: steps, resting HR, stress, Body Battery, intensity minutes, calories | 7 days |
-| `garmin_activities` | Sessions with pace or speed, HR, zones, training effect, power, strength sets; or totals per week or month | 14 days |
-| `garmin_activity` | One activity in full (min and recovery HR, temperature) | |
+| `garmin_activities` | Sessions with pace or speed, HR, zones, training effect, power, running dynamics, strength sets; or totals per week or month | 14 days |
+| `garmin_activity` | One activity in full (cadence, power, running dynamics, min and recovery HR, temperature) | |
 | `garmin_weight` | Weigh-ins in kg with body composition if your scale records it | 365 days |
 | `garmin_profile` | Fitness age and its levers, HR zone floors | |
 

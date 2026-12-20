@@ -211,9 +211,35 @@ function shapeDay(d: any) {
   };
 }
 
+/**
+ * Running dynamics, from the watch (ground contact time, vertical oscillation and ratio) or a chest strap or pod.
+ * The activity list names these avgGroundContactTime etc.; the detail endpoint's summaryDTO names them groundContactTime.
+ * Stride length is in cm and vertical oscillation in cm in both. GCT balance only exists when a strap or pod recorded it;
+ * none of the user's activities have it yet, so it is matched by name rather than a known key.
+ */
+function runningDynamics(s: any) {
+  const v = (...keys: string[]) => {
+    for (const k of keys) {
+      const x = num(s[k]);
+      if (x !== null && x > 0) return x;
+    }
+    return null;
+  };
+  const balanceKey = Object.keys(s).find((k) => /groundcontactbalance|stancetimebalance/i.test(k));
+  const stride = v("avgStrideLength", "strideLength");
+  const rd = {
+    ground_contact_ms: round(v("avgGroundContactTime", "groundContactTime")),
+    gct_balance_left_pct: balanceKey ? round(v(balanceKey), 1) : null,
+    vertical_oscillation_cm: round(v("avgVerticalOscillation", "verticalOscillation"), 1),
+    vertical_ratio_pct: round(v("avgVerticalRatio", "verticalRatio"), 1),
+    stride_length_m: stride === null ? null : round(stride / 100, 2),
+  };
+  return Object.values(rd).some((x) => x !== null) ? rd : null;
+}
+
 function shapeActivity(a: any) {
   const t = a.activityType?.typeKey ?? a.activityTypeDTO?.typeKey ?? "unknown";
-  const s = a.summaryDTO ?? a; // detail endpoint nests the numbers under summaryDTO
+  const s = a.summaryDTO ?? a; // detail endpoint nests the numbers under summaryDTO, with some different names
   const sport = SPORT[t] ?? "Other";
   const km = num(s.distance) ? round(s.distance / 1000, 2) : null;
   const dur = num(s.duration);
@@ -250,9 +276,10 @@ function shapeActivity(a: any) {
     te_label: s.trainingEffectLabel ?? null,
     kcal: round(s.calories),
     elevation_gain_m: round(s.elevationGain),
-    cadence_spm: round(a.averageRunningCadenceInStepsPerMinute),
-    avg_power_w: round(s.avgPower),
-    norm_power_w: round(s.normPower),
+    cadence_spm: round(a.averageRunningCadenceInStepsPerMinute ?? s.averageRunCadence),
+    avg_power_w: round(s.avgPower ?? s.averagePower),
+    norm_power_w: round(s.normPower ?? s.normalizedPower),
+    running_dynamics: sport === "Run" ? runningDynamics(s) : null, // hikes and walks carry noisy stride lengths
     swolf: round(a.averageSwolf),
     pool_m: num(a.poolLength) ? round(a.poolLength / 100, 0) : null, // Garmin stores pool length in cm
     sets: sets.length ? sets : null,
@@ -342,7 +369,7 @@ export function buildServer(env: ToolEnv): McpServer {
       jsonSchemaValidator: new CfWorkerJsonSchemaValidator(),
       instructions:
         `Read-only access to the user's Garmin Connect data (official Garmin Personal API). ` +
-        `Dates are the user's local dates in ${env.TZ}. Units are in the field names (_h hours, _min minutes, _ms milliseconds, _bpm beats per minute, km). ` +
+        `Dates are the user's local dates in ${env.TZ}. Units are in the field names (_h hours, _min minutes, _ms milliseconds, _bpm beats per minute, km, _m metres, _cm centimetres, _pct percent). ` +
         `Sleep is keyed by the morning the user woke up. Data appears once the watch has synced to Garmin Connect. ` +
         `For "how am I doing today / should I train hard" use garmin_today first. For trends over months use group_by "week" or "month".`,
     },
@@ -503,7 +530,8 @@ export function buildServer(env: ToolEnv): McpServer {
     {
       title: "Activities",
       description:
-        "Workouts newest first: type, distance, duration, pace or speed, HR, time in HR zones, training effect, elevation, power, strength sets. " +
+        "Workouts newest first: type, distance, duration, pace or speed, HR, time in HR zones, training effect, elevation, power, " +
+        "running dynamics (ground contact time, GCT balance when a strap or pod recorded it, vertical oscillation, vertical ratio, stride length), strength sets. " +
         "Defaults to the last 14 days. Filter by sport (Run, Bike, Swim, Strength, Other) or Garmin type key (e.g. trail_running). " +
         "group_by week or month returns training volume per sport instead of individual sessions.",
       inputSchema: z.object({
@@ -559,7 +587,8 @@ export function buildServer(env: ToolEnv): McpServer {
     "garmin_activity",
     {
       title: "One activity",
-      description: "Full summary of one activity by its id (from garmin_activities), including min HR, recovery HR and temperature.",
+      description:
+        "Full summary of one activity by its id (from garmin_activities), including cadence, power, running dynamics, min HR, recovery HR and temperature.",
       inputSchema: z.object({ activity_id: z.number().int().describe("activity id") }),
       annotations: READ_ONLY,
     },
